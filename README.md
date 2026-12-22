@@ -7,11 +7,11 @@ DSA210 Introduction to Data Science · Sabancı University · Fall 2026
 
 ## Summary
 
-I expected exams to change how much I spend and what I spend it on. Four years of my own bank data say they don't: **my spending is remarkably stable around exams.** None of the three hypotheses was supported, and the result held in every robustness check. The one thing that does seem to change is the **rhythm of the day**: on exam days I start spending earlier and skip the usual lunchtime purchases (an exploratory finding).
+I expected exams to change how much I spend, what I spend it on, and how much and how late I text. Four years of my own bank data and WhatsApp messages say they don't: **my spending and my messaging are remarkably stable around exams.** None of the five hypotheses was supported, and every result held in the robustness checks. If exams change anything, it is *when* during the day things happen: on exam days I start spending earlier and skip the usual lunchtime purchases, and I send more messages around midnight before an exam (exploratory findings).
 
 ## Motivation
 
-Exams change how I sleep, eat and spend my days. This project asks whether they also change how I spend my money. I use four years of my own bank transactions and my own exam calendar to compare the days around exams with regular weeks of the term.
+Exams change how I sleep, eat and spend my days. This project asks whether they also change how I spend my money and how I communicate. I use four years of my own bank transactions, my own WhatsApp messages and my own exam calendar to compare the days around exams with regular weeks of the term.
 
 ## Research questions and hypotheses
 
@@ -22,6 +22,10 @@ The hypotheses below were written **before** I looked at the data.
 | **RQ1** | Do I spend more or less during exam periods? | **H1:** My total spending is *lower* during exam periods than in regular weeks. |
 | **RQ2** | Does what I spend money on change? | **H2:** Food and coffee take a *larger share* of my spending during exam periods. |
 | **RQ3** | What happens after an exam? | **H3:** My spending is *higher* in the days right after an exam ("reward spending"). |
+| **RQ4** | Do I text less during exam periods? | **H4:** I send *fewer* messages per day during exam periods. |
+| **RQ5** | Do I text later at night during exam periods? | **H5:** A *larger share* of my messages is sent late at night (00:00–05:00) during exam periods. |
+
+H1–H3 were written on 16 December 2026, before the bank data was read. H4 and H5 were added on 22 December 2026, after the spending results but **before the WhatsApp chats were exported** (see the commit history of this file).
 
 ## Results
 
@@ -64,16 +68,20 @@ The **time of day** is different (chi-square test, p = 0.019, debit card only):
 
 This was the only significant result out of seven exploratory tests, and some cells of the chi-square table are small, so it may be due to chance.
 
-## Extension: messaging rhythm *(in progress)*
+### Messaging rhythm (`notebooks/05_whatsapp_rhythm.ipynb`)
 
-Notebook 04 suggested that exams change the *rhythm* of my day rather than my spending. WhatsApp timestamps show that rhythm much more directly, so the project is extended with my own WhatsApp messages (2023 – 2026). The hypotheses below were written on 22 December 2026, **before** the chats were exported:
+| | Exam periods | Regular weeks | Difference (95% CI) | Welch t-test | Mann-Whitney U | Verdict |
+|---|---|---|---|---|---|---|
+| **H4** Messages per day (1 = a regular day) | 1.07 | 1.02 | +0.05 (−0.37 to +0.51) | p = 0.846 | p = 0.614 | not supported |
+| **H5** Share of messages sent 00:00–05:00 | 8.3% | 7.6% | +0.7 pts (−3.2 to +4.8) | p = 0.754 | p = 0.592 | not supported |
 
-| | Hypothesis | Compared |
-|---|---|---|
-| **H4** | I send **fewer** messages per day during exam periods | exam periods vs. regular weeks |
-| **H5** | A **larger share** of my messages is sent late at night (00:00–05:00) during exam periods | exam periods vs. regular weeks |
+- **H4:** I do not text less during exam periods. Message counts vary a lot from day to day, so the interval is wide: a moderate change cannot be ruled out.
+- **H5:** The share of late-night messages is almost the same. The interval is narrow, so a large shift to the night is unlikely.
+- The verdicts are the same with a **7-day** exam window and **without finals weeks**.
 
-The same day labels, units and tests as in notebook 03 will be used. Only the **timestamps of messages I sent** are kept: message text and other people's messages are dropped while reading the files, and chats are referred to only as `chat_1`, `chat_2`, ….
+![When during the day I send messages](figures/messages_by_hour.png)
+
+*Exploratory:* the daily rhythm looks very similar on all three kinds of days. On exam days, more messages are sent just after midnight (about 9.5% between 00:00 and 01:00, compared with 5.5% on regular days) and fewer in the late morning, when the exam usually takes place. These hourly differences were not tested and single hours are noisy.
 
 ## Data
 
@@ -81,6 +89,7 @@ The same day labels, units and tests as in notebook 03 will be used. Only the **
 |---|---|---|
 | Akbank debit card | Every card purchase with date, time and merchant (yearly account statements, PDF) | 2023 – 2026 |
 | Akbank credit card | My supplementary card's purchases (monthly statements, PDF) | 2023 – 2026 |
+| WhatsApp (iPhone export) | The time of every message I sent in 6 chats (message text is never kept) | 2022 – 2026 |
 | `data/exam_dates.xlsx` | My midterm dates, course by course (from my transcript and course pages) | 2023 – 2026 |
 | `data/academic_calendar.csv` | Start of classes, last class day and finals weeks of each term ([Sabancı University academic calendar](https://www.sabanciuniv.edu/en/academic-calendar)) | 2023 – 2026 |
 | `data/holidays.csv` | Public holidays and spring breaks | 2023 – 2027 |
@@ -93,6 +102,7 @@ The same day labels, units and tests as in notebook 03 will be used. Only the **
 - **Tuition** (payments of 20,000 TL or more) is removed, because it is not everyday spending behaviour.
 - **School card top-ups** (money loaded onto my university card) are counted as food & coffee, because the card is used almost only at campus cafés and cafeterias. Their date is the top-up date, not the day the money was spent.
 - **Food & coffee** is identified from merchant names (cafés, restaurants, food delivery, vending machines, campus food).
+- **WhatsApp chats start at different times** (between September 2022 and March 2025). In each term, only the chats that already existed when classes started are counted, so a new chat cannot make my messaging look higher.
 
 ## Privacy
 
@@ -101,6 +111,7 @@ Bank statements contain personal and financial information about me and others, 
 - `data/raw/` (PDF statements) and `data/interim/` (single transactions) are excluded with `.gitignore`.
 - Notebook outputs show only counts, totals, shares and charts, never merchant names or single payments.
 - The only spending data shared is `data/processed/daily_spending.csv`: one row per day with daily totals and period labels.
+- WhatsApp exports stay in `data/raw/whatsapp/`. While reading them, message text and other people's messages are dropped immediately; chats are called `chat_1` … `chat_6`. Only daily message counts are shared (`data/processed/daily_messages.csv`).
 
 ## Method
 
@@ -131,6 +142,9 @@ Days within the same exam period are not independent, so the units compared are 
 **5. Explore exam days** (`04_exam_days.ipynb`)
 Single exam days, the days before them and regular days are compared with Mann-Whitney U tests, and the time-of-day distribution of debit card purchases with a chi-square test.
 
+**6. Messaging rhythm** (`05_whatsapp_rhythm.ipynb`)
+The same day labels, units and tests as in step 4, applied to the number of messages I sent per day (relative to a regular day of the same term) and to the share sent between 00:00 and 05:00.
+
 ## Limitations
 
 - **One person.** The results describe my own behaviour and cannot be generalised.
@@ -140,6 +154,7 @@ Single exam days, the days before them and regular days are compared with Mann-W
 - **Card spending only.** Cash payments and payments made by friends on my behalf are missing.
 - **Finals dates.** Most final exam dates are unknown, so the whole finals week is used.
 - **Time of day** is only available for debit card purchases.
+- **Only six chats.** Messages in other chats and other apps are not counted, and in 2023 only one chat is available, so those terms carry little information.
 - **Inflation within a term.** Prices also rise within a term, so days late in the term (including finals) may look slightly more expensive.
 
 ## Repository structure
@@ -151,6 +166,7 @@ data/
   holidays.csv               public holidays and breaks
   processed/
     daily_spending.csv       one row per day (shared)
+    daily_messages.csv       daily message counts (shared)
   raw/, interim/             personal data (not in the repository)
 figures/                     charts produced by the notebooks
 notebooks/
@@ -160,9 +176,11 @@ notebooks/
   day_labels.py              rules for labelling days (used by 02 and 03)
   03_hypothesis_tests.ipynb  H1-H3 with robustness checks
   04_exam_days.ipynb         exploratory look at exam days
+  05_whatsapp_rhythm.ipynb   H4-H5: messaging rhythm
 ```
 
 ## How to reproduce
 
 - **Notebook 03** runs on the files in this repository only: install `pandas`, `scipy`, `matplotlib` and `openpyxl`, then run it.
 - **Notebooks 01, 02 and 04** need the raw bank statements, which are private. With your own Akbank PDF statements in `data/raw/debit_card/` and `data/raw/credit_card/`, run 01, 02 and 04 in order (also needs `pymupdf`).
+- **Notebook 05** needs WhatsApp chat exports (iPhone, "Export Chat → Without Media") in `data/raw/whatsapp/`. Set `MY_NAME` to your name as it appears in the export.
