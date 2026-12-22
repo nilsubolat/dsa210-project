@@ -5,10 +5,13 @@ DSA210 Introduction to Data Science · Sabancı University · Fall 2026
 
 ---
 
+## Summary
+
+I expected exams to change how much I spend and what I spend it on. Four years of my own bank data say they don't: **my spending is remarkably stable around exams.** None of the three hypotheses was supported, and the result held in every robustness check. The one thing that does seem to change is the **rhythm of the day**: on exam days I start spending earlier and skip the usual lunchtime purchases (an exploratory finding).
+
 ## Motivation
 
-Exams change how I sleep, eat and spend my days. This project asks whether they also change how I spend my money.
-I use four years of my own bank transactions and my own exam calendar to compare spending in the days before exams, right after exams and during regular weeks of the term.
+Exams change how I sleep, eat and spend my days. This project asks whether they also change how I spend my money. I use four years of my own bank transactions and my own exam calendar to compare the days around exams with regular weeks of the term.
 
 ## Research questions and hypotheses
 
@@ -16,9 +19,50 @@ The hypotheses below were written **before** I looked at the data.
 
 | | Research question | Hypothesis |
 |---|---|---|
-| **RQ1** | Do I spend more or less during exam periods? | **H1:** My total daily spending is *lower* during exam periods than on regular days. |
+| **RQ1** | Do I spend more or less during exam periods? | **H1:** My total spending is *lower* during exam periods than in regular weeks. |
 | **RQ2** | Does what I spend money on change? | **H2:** Food and coffee take a *larger share* of my spending during exam periods. |
 | **RQ3** | What happens after an exam? | **H3:** My spending is *higher* in the days right after an exam ("reward spending"). |
+
+## Results
+
+### Hypothesis tests (`notebooks/03_hypothesis_tests.ipynb`)
+
+| | Exam / post-exam periods | Regular weeks | Difference (95% CI) | Welch t-test | Mann-Whitney U | Verdict |
+|---|---|---|---|---|---|---|
+| **H1** Total spending (1 = a regular day) | 1.08 | 1.01 | +0.07 (−0.11 to +0.27) | p = 0.454 | p = 0.898 | not supported |
+| **H2** Share spent on food & coffee | 58.4% | 59.5% | −1.0 pts (−10.7 to +8.5) | p = 0.840 | p = 0.913 | not supported |
+| **H3** Total spending after exams | 1.18 | 1.01 | +0.17 (−0.13 to +0.50) | p = 0.304 | p = 0.605 | not supported |
+
+![Each exam period, post-exam period and regular week](figures/hypothesis_units.png)
+
+**What this means**
+- **H1:** I do not spend less during exam periods; if anything, slightly more. The confidence interval makes a drop of more than about 10% unlikely.
+- **H2:** What I spend my money on does not change either. The small difference seen in the first exploratory charts disappeared once whole periods were compared.
+- **H3:** After exams I spent 18% more on average, in the predicted direction, but the interval is wide and includes no difference at all. This is at most a weak hint.
+
+**Robustness checks.** The verdicts are the same (not supported for all three hypotheses) with a **7-day** exam window, **without school card top-ups** and **without finals weeks**.
+
+### What happens on an exam day? *(exploratory, `notebooks/04_exam_days.ipynb`)*
+
+These questions were asked *after* the main tests, so the results are leads for future questions, not confirmed findings.
+
+| | Days | Spending (1 = a regular day) | Purchases per day | Late-night purchases per day |
+|---|---|---|---|---|
+| Regular days | 511 | 1.00 | 4.55 | 0.24 |
+| Day before an exam | 43 | 0.92 | 4.53 | 0.26 |
+| Exam days | 50 | 1.17 | 4.78 | 0.24 |
+
+None of these differences is significant (Mann-Whitney U, all p > 0.2).
+
+![When during the day I spend](figures/exam_day_time_of_day.png)
+
+The **time of day** is different (chi-square test, p = 0.019, debit card only):
+- On exam days, **18.6%** of purchases happen in the morning (05–11), compared with **7.9%** on regular days.
+- Fewer purchases happen at midday (11–15): **15.7%** compared with **27.8%**.
+- On the day before an exam, a larger share happens late in the evening (22–24), but this is because I buy less during the day, not more at night: the number of late-night purchases is the same.
+- Morning purchases on exam days are *less* often food & coffee than on regular mornings, so "a coffee before the exam" is not what drives the pattern.
+
+This was the only significant result out of seven exploratory tests, and some cells of the chi-square table are small, so it may be due to chance.
 
 ## Data
 
@@ -44,93 +88,70 @@ The hypotheses below were written **before** I looked at the data.
 Bank statements contain personal and financial information about me and others, so **no raw data is in this repository**.
 
 - `data/raw/` (PDF statements) and `data/interim/` (single transactions) are excluded with `.gitignore`.
-- Notebook outputs show only counts, totals and charts, never merchant names or single payments.
-- The only data file shared is `data/processed/daily_spending.csv`: one row per day with daily totals and period labels.
+- Notebook outputs show only counts, totals, shares and charts, never merchant names or single payments.
+- The only spending data shared is `data/processed/daily_spending.csv`: one row per day with daily totals and period labels.
 
 ## Method
 
-**1. Read the PDFs** (`notebooks/01_pdf_to_csv.ipynb`)
-The statements are parsed into tables. Every debit card row is checked against the running account balance, and every month of credit card statements is checked for gaps.
+**1. Read the PDFs** (`01_pdf_to_csv.ipynb`)
+The statements are parsed into tables. Every debit card row is checked against the running account balance (no mismatches), and the credit card statements are checked for missing months (none).
 
-**2. Label every day** (`notebooks/02_label_days_and_eda.ipynb`)
+**2. Label every day** (`02_label_days_and_eda.ipynb`, rules in `day_labels.py`)
 
 | Label | Definition |
 |---|---|
-| `exam` | The 7 days before a midterm and the midterm day, and the finals week of each term |
-| `post_exam` | The 3 days after an exam period ends |
+| `exam` | The 3 days before a midterm and the midterm day; the finals week of each term |
+| `post_exam` | The 3 days after an exam period ends (during the term) |
 | `regular` | Other days of a fall or spring term |
 | `holiday`, `break` | Public holidays, spring break, summer and winter break (not compared) |
 
+*How the window was chosen.* A first exploratory look used a 7-day window and added the 7 days before each finals week. With it, almost half of all term days counted as exam period, and the finals block was a three-week guess. Before any hypothesis test, the window was set to 3 days (when I actually study most) and the finals week was used on its own. The 7-day window is reported as a robustness check.
+
 **3. Correct for inflation and allowance changes**
-Prices in Turkey rose sharply between 2023 and 2026. Instead of comparing raw amounts across years, each day is divided by the average regular day of the same term:
+Prices in Turkey rose sharply between 2023 and 2026. Each day is divided by the average regular day of the same term:
 
 `relative spending = daily total / mean daily total on regular days of that term`
 
 A value of 1.2 means "20% more than a normal day that term".
 
-**4. Test the hypotheses** *(in progress)*
-Days within the same exam period are not independent, so the tests will compare exam periods as units, and repeat the analysis with weekly totals, without school card top-ups and with a shorter (3-day) exam window.
+**4. Test the hypotheses** (`03_hypothesis_tests.ipynb`)
+Days within the same exam period are not independent, so the units compared are **periods**, not days: each exam period, each post-exam period and each regular week (at least 4 regular days) is one observation. Each hypothesis is tested with a **Welch t-test** and a **Mann-Whitney U test** (two-sided, α = 0.05), with a 95% bootstrap confidence interval for the difference. A hypothesis counts as supported only if both tests are significant and the difference goes in the predicted direction.
 
-## First look *(preliminary)*
+**5. Explore exam days** (`04_exam_days.ipynb`)
+Single exam days, the days before them and regular days are compared with Mann-Whitney U tests, and the time-of-day distribution of debit card purchases with a chi-square test.
 
-![Weekly spending with exam periods shaded](figures/weekly_spending.png)
+## Limitations
 
-![Spending relative to a regular day](figures/period_comparison.png)
-
-| | Regular days | Exam periods | Post-exam days |
-|---|---|---|---|
-| Days | 401 | 388 | 51 |
-| All spending (relative) | 1.00 | 1.05 | 1.29 |
-| Food & coffee (relative) | 1.00 | 1.12 | 1.04 |
-| Food & coffee share of spending | 57% | 60% | 50% |
-
-What the first charts suggest, before formal testing:
-- **H1 is not supported so far:** I do not spend less during exam periods. Total spending stays about the same.
-- **H2 points in the expected direction:** more of my money goes to food and coffee during exam periods.
-- **H3 is possible but uncertain:** spending is higher after exams, but this rests on only 51 days, and the extra spending is not on food.
-
-The intervals in the chart treat days as independent and are therefore too narrow. The formal tests will decide.
+- **One person.** The results describe my own behaviour and cannot be generalised.
+- **Correlation, not causation.** Exam periods also differ in other ways (time of the term, weather, social events, day of the week).
+- **Few units.** There are only a few dozen exam periods, so small effects cannot be detected. "Not supported" means no clear difference was found, not that there is certainly none.
+- **Exam calendar as a proxy for stress.** I did not measure stress directly.
+- **Card spending only.** Cash payments and payments made by friends on my behalf are missing.
+- **Finals dates.** Most final exam dates are unknown, so the whole finals week is used.
+- **Time of day** is only available for debit card purchases.
+- **Inflation within a term.** Prices also rise within a term, so days late in the term (including finals) may look slightly more expensive.
 
 ## Repository structure
 
 ```
 data/
-  exam_dates.xlsx          my midterm dates
-  academic_calendar.csv    term and finals dates
-  holidays.csv             public holidays and breaks
+  exam_dates.xlsx            my midterm dates
+  academic_calendar.csv      term and finals dates
+  holidays.csv               public holidays and breaks
   processed/
-    daily_spending.csv     one row per day (shared)
-  raw/, interim/           personal data (not in the repository)
-figures/                   charts produced by the notebooks
+    daily_spending.csv       one row per day (shared)
+  raw/, interim/             personal data (not in the repository)
+figures/                     charts produced by the notebooks
 notebooks/
-  01_pdf_to_csv.ipynb      PDF statements -> transaction tables
-  statement_parser.py      PDF reading helpers
+  01_pdf_to_csv.ipynb        PDF statements -> transaction tables
+  statement_parser.py        PDF reading helpers
   02_label_days_and_eda.ipynb  day labels and first charts
+  day_labels.py              rules for labelling days (used by 02 and 03)
+  03_hypothesis_tests.ipynb  H1-H3 with robustness checks
+  04_exam_days.ipynb         exploratory look at exam days
 ```
 
 ## How to reproduce
 
-1. Install Python with `pandas`, `matplotlib`, `openpyxl` and `pymupdf`.
-2. Put your own Akbank PDF statements into `data/raw/debit_card/` and `data/raw/credit_card/`.
-3. Run `notebooks/01_pdf_to_csv.ipynb`, then `notebooks/02_label_days_and_eda.ipynb`.
-
-Without the raw statements, notebook 02 and later analyses can be followed from `data/processed/daily_spending.csv`.
-
-## Limitations
-
-- **One person.** The results describe my own behaviour and cannot be generalised.
-- **Correlation, not causation.** Exam periods also differ in other ways (time of the term, weather, social events).
-- **Exam calendar as a proxy for stress.** I did not measure stress directly.
-- **Card spending only.** Cash payments and payments made by friends on my behalf are missing.
-- **Finals dates.** Most final exam dates are unknown, so the whole finals week is used.
-- **Inflation within a term.** Prices also rise within a term, so days late in the term (including finals) may look slightly more expensive.
-
-## Project status
-
-- [x] Research question and hypotheses
-- [x] Data collection (bank statements, exam dates, academic calendar)
-- [x] Data cleaning and privacy checks
-- [x] Day labelling and exploratory analysis
-- [ ] Hypothesis testing
-- [ ] Exam-day analysis (what I buy on the day of an exam)
-- [ ] Final report and presentation
+- **Notebook 03** runs on the files in this repository only: install `pandas`, `scipy`, `matplotlib` and `openpyxl`, then run it.
+- **Notebooks 01, 02 and 04** need the raw bank statements, which are private. With your own Akbank PDF statements in `data/raw/debit_card/` and `data/raw/credit_card/`, run 01, 02 and 04 in order (also needs `pymupdf`).
