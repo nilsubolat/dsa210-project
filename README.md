@@ -64,6 +64,17 @@ The **time of day** is different (chi-square test, p = 0.019, debit card only):
 
 This was the only significant result out of seven exploratory tests, and some cells of the chi-square table are small, so it may be due to chance.
 
+## Extension: messaging rhythm *(in progress)*
+
+Notebook 04 suggested that exams change the *rhythm* of my day rather than my spending. WhatsApp timestamps show that rhythm much more directly, so the project is extended with my own WhatsApp messages (2023 – 2026). The hypotheses below were written on 22 December 2026, **before** the chats were exported:
+
+| | Hypothesis | Compared |
+|---|---|---|
+| **H4** | I send **fewer** messages per day during exam periods | exam periods vs. regular weeks |
+| **H5** | A **larger share** of my messages is sent late at night (00:00–05:00) during exam periods | exam periods vs. regular weeks |
+
+The same day labels, units and tests as in notebook 03 will be used. Only the **timestamps of messages I sent** are kept: message text and other people's messages are dropped while reading the files, and chats are referred to only as `chat_1`, `chat_2`, ….
+
 ## Data
 
 | Source | What it contains | Period |
