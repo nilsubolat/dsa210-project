@@ -161,6 +161,8 @@ _CC_AMOUNT = re.compile(r"(\d{1,3}(?:,\d{3})*\.\d{2})(\(-\))?")
 _CC_INSTALLMENT = re.compile(r"\((\d{1,3}(?:,\d{3})*\.\d{2}) TL\)\s*(\d+)/(\d+)\.?\s*taksit", re.I)
 _CC_PERIOD = re.compile(r"Ekstre D.nemi (\d{2}/\d{2}/\d{4})-(\d{2}/\d{2}/\d{4})")
 _CC_CUTOFF = re.compile(r"Hesap Kesim Tarihi (\d{2}/\d{2}/\d{4})")
+# Purchases abroad: "(orjinal tutar12.50 EUR)" comes before the TL amount and must be skipped
+_CC_ORIGINAL = re.compile(r"\(\s*or[iı]?j[iı]nal\s*tutar\s*:?\s*([\d.,]+)\s*([A-Z]{3})?\s*\)?", re.I)
 
 
 def _us_number(s):
@@ -194,6 +196,13 @@ def read_cc_pdf(path):
                 continue
             date, rest = m.groups()
 
+            # purchases abroad: keep the original currency aside, use only the TL amount
+            orig = _CC_ORIGINAL.search(rest)
+            orig_amount = orig_currency = None
+            if orig:
+                orig_amount, orig_currency = orig.group(1), orig.group(2)
+                rest = (rest[:orig.start()] + " " + rest[orig.end():]).strip()
+
             inst = _CC_INSTALLMENT.search(rest)
             # "(1,705.00 TL)" in an installment row is the total price: skip it
             search_in = rest[inst.end():] if inst else rest
@@ -207,7 +216,8 @@ def read_cc_pdf(path):
             desc = rest[: (inst.start() if inst else rest.find(first.group(0)))].strip()
 
             row = dict(date=date, description=desc, amount=amount, owner=owner,
-                       installment_no=None, installment_count=None, total_amount=amount)
+                       installment_no=None, installment_count=None, total_amount=amount,
+                       original_amount=orig_amount, original_currency=orig_currency)
             if inst:
                 row["total_amount"] = _us_number(inst.group(1))
                 row["installment_no"] = int(inst.group(2))

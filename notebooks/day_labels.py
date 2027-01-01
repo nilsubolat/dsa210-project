@@ -1,88 +1,78 @@
 """
-Labels every day by where it falls in the academic calendar.
+Exam weeks: which unit (week) every term day belongs to, and how many exams that unit has.
 
-Used by notebook 02 (main labels) and notebook 03 (main analysis and robustness checks),
-so both use exactly the same definitions.
+Used by notebooks 02, 03, 04 and 05, so all of them use exactly the same definitions.
+
+Definitions (decided on 31 December 2026 and 1 January 2027):
+  - Unit: every calendar week (Monday-Sunday) of a fall or spring term is one unit.
+    The finals period of a term is one unit (it spreads over two or three calendar weeks).
+  - Public holidays stay in (for me they are ordinary days).
+  - Units with fewer than 4 days are dropped (cut-off weeks at the start or end of a term).
+  - Exam count: number of midterms in the week. A finals period counts as 6 exams,
+    because I usually had about six finals within ten days.
+  - Groups: '0', '1', '2+' midterms, or 'finals'.
+  - Post-exam week: a midterm-free week that comes right after a week with at least one midterm.
+  - Summer terms are left out (no exam dates).
 """
 
 import numpy as np
 import pandas as pd
 
-PERIOD_ORDER = ["regular", "exam", "post_exam"]
+FINALS_LOAD = 6
+GROUPS = ["0", "1", "2+", "finals"]
 
 
-def label_days(dates, exams, calendar, holidays, exam_window=3, post_window=3, include_finals=True):
-    """Return a DataFrame with one row per date: term, period, is_finals.
+def week_units(dates, exams, calendar, min_days=4, finals_load=FINALS_LOAD):
+    """Return one row per term day (only days in `dates`) with its unit and exam count.
 
-    dates          : sequence of days (continuous range)
-    exams          : DataFrame with a 'date' column (midterm dates; finals rows may be empty)
-    calendar       : academic calendar (term, classes_start, finals_start, finals_end)
-    holidays       : DataFrame with 'start' and 'end'
-    exam_window    : days before a midterm that count as exam period (the exam day is always included)
-    post_window    : days after an exam period that count as post-exam
-    include_finals : if False, finals weeks are left out of the comparison (label 'finals_excluded')
-
-    Periods:
-      exam        : exam_window days before a dated exam + the exam day, and the finals week itself
-      post_exam   : post_window days after a run of exam days, inside the term
-      holiday     : public holidays and spring break inside the term
-      regular     : any other day of a fall or spring term
-      post_finals : days right after the finals (outside the term, not compared)
-      break       : summer, winter break and other days outside the terms
+    Columns: date, term, unit, unit_start, is_finals, exams_in_unit, exam_load, group, is_post
     """
-    days = pd.DataFrame({"date": pd.to_datetime(pd.Series(dates)).reset_index(drop=True)})
-    main_terms = calendar[~calendar["term"].str.contains("Summer")]
+    days = pd.DataFrame({"date": pd.to_datetime(pd.Series(dates)).dt.normalize().drop_duplicates()})
+    terms = calendar[~calendar["term"].str.contains("Summer")]
 
-    days["term"] = None
-    for _, t in main_terms.iterrows():
-        days.loc[days["date"].between(t["classes_start"], t["finals_end"]), "term"] = t["term"]
-    in_term = days["term"].notna()
+    parts = []
+    for _, t in terms.iterrows():
+        d = days[days["date"].between(t["classes_start"], t["finals_end"])].copy()
+        if d.empty:
+            continue
+        d["term"] = t["term"]
+        d["is_finals"] = d["date"] >= t["finals_start"]
+        monday = d["date"] - pd.to_timedelta(d["date"].dt.weekday, unit="D")
+        d["unit_start"] = monday.where(~d["is_finals"], t["finals_start"])
+        d["unit"] = (t["term"] + " " + d["unit_start"].dt.strftime("%Y-%m-%d")
+                     + np.where(d["is_finals"], " finals", ""))
+        parts.append(d)
+    d = pd.concat(parts, ignore_index=True)
 
-    finals = pd.Series(False, index=days.index)
-    for _, t in main_terms.iterrows():
-        finals |= days["date"].between(t["finals_start"], t["finals_end"])
+    midterms = pd.to_datetime(exams.loc[exams["type"].eq("midterm"), "date"]).dropna().dt.normalize()
+    d["exams_today"] = d["date"].map(midterms.value_counts()).fillna(0).astype(int)
 
-    exam_day = pd.Series(False, index=days.index)
-    for d in pd.to_datetime(exams["date"]).dropna():
-        exam_day |= days["date"].between(d - pd.Timedelta(days=exam_window), d)
-    if include_finals:
-        exam_day |= finals
+    d = d[d.groupby("unit")["date"].transform("size") >= min_days].copy()
+    d["exams_in_unit"] = d["unit"].map(d.groupby("unit")["exams_today"].sum())
+    d["exam_load"] = np.where(d["is_finals"], finals_load, d["exams_in_unit"])
+    d["group"] = np.select([d["is_finals"], d["exams_in_unit"] == 0, d["exams_in_unit"] == 1],
+                           ["finals", "0", "1"], "2+")
 
-    post_day = pd.Series(False, index=days.index)
-    run_ends = days.index[exam_day & ~exam_day.shift(-1, fill_value=False)]
-    for i in run_ends:
-        post_day.iloc[i + 1: i + 1 + post_window] = True
-    post_day &= ~exam_day
+    weeks = (d[~d["is_finals"]].groupby("unit")
+               .agg(term=("term", "first"), start=("unit_start", "first"), exams=("exams_in_unit", "first"))
+               .reset_index())
+    had_exam = set(zip(weeks.loc[weeks["exams"] > 0, "term"], weeks.loc[weeks["exams"] > 0, "start"]))
+    weeks["is_post"] = [(t, s - pd.Timedelta(days=7)) in had_exam and e == 0
+                        for t, s, e in zip(weeks["term"], weeks["start"], weeks["exams"])]
+    d["is_post"] = d["unit"].map(weeks.set_index("unit")["is_post"]).eq(True)
 
-    holiday_day = pd.Series(False, index=days.index)
-    for _, h in holidays.iterrows():
-        holiday_day |= days["date"].between(h["start"], h["end"])
-
-    days["period"] = "break"
-    days.loc[in_term, "period"] = "regular"
-    days.loc[in_term & holiday_day, "period"] = "holiday"
-    days.loc[in_term & post_day, "period"] = "post_exam"
-    days.loc[in_term & exam_day, "period"] = "exam"
-    days.loc[post_day & ~in_term, "period"] = "post_finals"
-    if not include_finals:
-        days.loc[finals, "period"] = "finals_excluded"
-    days["is_finals"] = finals
-    return days
+    return d[["date", "term", "unit", "unit_start", "is_finals", "exams_in_unit",
+              "exam_load", "group", "is_post"]].reset_index(drop=True)
 
 
-def add_relative(days, cols=("total", "food_coffee")):
-    """Divide each day by the mean of the regular days of the same term (inflation and allowance)."""
+def add_relative(days, cols):
+    """Add rel_<col>: each day divided by the mean day of the midterm-free weeks of the same term.
+
+    1.0 = a day in a quiet week of that term. This removes inflation and allowance changes.
+    `days` needs the columns 'term' and 'group' (from week_units).
+    """
     days = days.copy()
-    base = days[days["period"] == "regular"].groupby("term")[list(cols)].mean()
+    base = days[days["group"] == "0"].groupby("term")[list(cols)].mean()
     for c in cols:
-        mean = days["term"].map(base[c]).replace(0, np.nan)
-        days[f"rel_{c}"] = days[c] / mean
+        days[f"rel_{c}"] = days[c] / days["term"].map(base[c]).replace(0, np.nan)
     return days
-
-
-def episodes(days, period):
-    """Number the runs of consecutive days that have the given period (one exam period = one episode)."""
-    is_p = (days["period"] == period).values
-    starts = is_p & ~np.r_[False, is_p[:-1]]
-    ep = np.cumsum(starts)
-    return pd.Series(np.where(is_p, ep, 0), index=days.index)

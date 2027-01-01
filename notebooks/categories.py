@@ -1,0 +1,80 @@
+"""
+Spending categories (decided with Nilsu on 1 January 2027).
+
+Each transaction gets one category by looking for keywords in its description.
+Rules are checked from top to bottom; the first match wins.
+
+Categories: food, coffee (together: food & coffee), market, transport, shopping,
+fun_travel (entertainment & travel), other.
+Rows that are not spending (bank discounts, interest, card fees) get 'not_spending'.
+"""
+
+import re
+import pandas as pd
+
+# Not spending: bank discounts/cashback, interest, card fees
+NOT_SPENDING = r"NDIRIM|NDİRİM|INDIRIM|AYRCAL|AYRICAL|KAZANDIN|KAZANLAN|FAIZI|FAİZİ|EK KART ÜCRET|KAMPANYAS"
+
+RULES = [
+    # --- checked first: names that would otherwise match a broader rule ------
+    ("market", r"\bSOK\b|SOK-|ŞOK|YEMEK ?SEPET\S* MARKET|YEMEKSEPET\S* MARKET|FILE OPTIMUM"),
+    ("transport", r"STANBUL SABANC|OK-SABANCI|OK- STANBUL|OK STANBUL|SABANCI ÜNVERSTES MEZU"),
+    ("shopping", r"WATSONS"),
+    ("fun_travel", r"ORGANIS|OTEL|OTE\b|TURIZM OTE|MARINPORT|BAYKARS|ROCK N ROLL|KLEIN PHONIX"),
+    ("other", r"KUAF|SALOON|SALON|CEM ARDI|SANIFAIR|THELOO|TOILET|\bWC\b|GEMEENTE|LYCAMOBILE|SONMAT|LAV-MATIC"),
+    ("shopping", r"NORMAL UTRECH|EPISODE|RUBY ROSE|\bC A UTRECHT|OFFICIAL MERCHANDISE"),
+    ("market", r"BONI |COOP|MIGROS GOURMESSA|CARREFOUR"),
+    # abroad (Netherlands, Paris, Rome, Lyon, Madrid...): cafés, bakeries, snack places
+    ("coffee", r"JACQUES|KOFFIE|CAFA\.|TERRES DE CAFE|COSTADORO"),
+    ("food", r"TEDS UTRECHT|CHUN |IL POZZO|JACKRABBIT|BAKKERIJ|POPSYZ|NONNA ROSA|MANNEKEN|FRIET|GYROS|COOKIE|IJSKIOSK"
+             r"|MELLYS|\bBK |STACH|WINKEL AMSTERDAM|MICHIEL DE RUYTER|KIOSK|PATISS|BOULANG|SELF SERV|SELF S\b|VENCHI|POULETTE"
+             r"|TOFU CUBE|RICE UP|SIAM SQUARE|CALAO|LA TERRASSE|LNB PROGRESSION|THE PEOPLE NATION|LA CARMELA|BARBAS|TERRE ADELICE"
+             r"|CARREMENT BON|DOLCE VITA|PRO LOCO|RINALDINI|RELAISDELENTREC|FEDERAL CAFE|PERKO|BARNUM|ALMA SRL|SAEL SRL|CIRULLI"
+             r"|VEN GROUP|PATROL PARIS|AUTOMATI|ORTO LYON|PILO LYON|LA PECHERIE|SPL RU|ST JEAN PRIMEUR|BOUILLET|LES ECLAIREURS|LA FABRIQUE"),
+    # --- coffee ---------------------------------------------------------------
+    ("coffee", r"STARBUCKS|SBX|SBUX|COFFY|KAHVE|COFFEE|COFEE|COFFE|CAFFE NERO|BREWMOOD|KAHVE DÜNYASI|BLAK COFFEE"),
+    # --- food -----------------------------------------------------------------
+    ("food", r"SABANCI \S*N\S*VERS\S* (?!MEZU)|SABANCI \S*N\S*VERS\S*$|SABANCI UNIVERSITESI|SABANCI ÜNVERSTES STANBUL"
+             r"|KUCUK ?EV|KÜÇÜK ?EV|KUCUKEV|SIMIT|SELF GIDA|HMR|EKMOT|GIDA"
+             r"|YEMEK ?SEPET|YEMEKSEPET|TRENDYOL YEMEK|GETIR|OTOMAT|MATIK|MATK"
+             r"|PIZZA|PZZA|PIZZ|DOMINOS|DOMNOS|PAPA JOHN|BURGER|BURGER KNG|MCD|MC ?DONALD|KFC|POPEYES|SUBWAY|CARL S JR"
+             r"|FIVE GUYS|KOMAGENE|TAVUK DÜNYASI|CHCKEN|CHICKEN|CHİCKEN|FALAFEL|DÖNER|DONER|DÜRÜM|KEBAP|KEBAB|KÖFTE|KOFTE|KOFTE"
+             r"|KOKOREÇ|KOKOREC|MIDYE|MİDYE|TANTUN|CİĞER|CIGER|ÇORBA|CORBA|LOKANTA|RESTORAN|RESTAURANT|REST\b|REST\."
+             r"|CAFE|KAFE|KAFETERYA|BISTRO|BUFE|BÜFE|SUSHI|RAMEN|PANCAKE|CHURROS|PASTA|PASTANE|FIRIN|BAKERY|KRISPY|KRSPY"
+             r"|DONDURMA|GELATO|PRET A MANGER|BIG CHEFS|HMSHOST|HMS HOST|CATERING|HAZIR YEMEK|EV YEMEK|POTATO|DUNKIN|BAGELS"
+             r"|SLICEGUY|PILAV|BÖREK|HELVA|KUNEFE|LEZZET|SALATA|WINGS RESTORAN|USUL|ET BALIK|SHEF|CHEF"),
+    # --- market ---------------------------------------------------------------
+    ("market", r"MIGROS|MGROS|MİGROS|MACROCENTER|MACROCENTE|\bSOK\b|SOK-|ŞOK|\bBIM\b|BIM-|BM-J|\bBİM\b|CARREFOUR|A101|FILE MARKET|FLE MARKET"
+               r"|MARKET|ALBERT HEIJN|\bAH\b|JUMBO|SPAR|REWE|NETTO|ICA SUPERMARKET|FRANPRIX|COOP-|HAKMAR|ŞARKÜTERI|SARKUTERI|ARKUTER"
+               r"|MANAV|KURUYEMI|KURUYEM|BAHARAT|PAZARI|EVEA|ONUR PERAKENDE|MIGROLINO|DIA "),
+    # --- transport (shuttle, taxi, public transport) --------------------------
+    ("transport", r"STANBUL SABANCI|STANBUL SABANC|OK-SABANCI|OK- STANBUL|OK STANBUL|SABANC TEMASSIZ|SABANCI ÜNVERSTES MEZU"
+                  r"|TURIZM|TURZM|TURZIM|TUR\.|TURİZM|TURI\b|SEYAHAT|YOLUNDATURI|TAKS|TAXI|BITAKSI|BTAKS|YANDEX GO|UBER"
+                  r"|BELBIM|ISTANBULKART|ISTANBULKAR|MARMARAY|METRO|TOPLU TASIMA|SEHIR HATLARI|RIHTIM|MJET|TCDD|YHT|BVG|RATP"
+                  r"|OVPAY|NS UTRECHT|NS SCHIPHOL|NS AMSTERDAM|SBB |BLS |CFF |DSB |TCL LYON|ATAC|CLESS TICKET|DONKEYREPUBLIC|FLIXBUS|PARK TEMASSIZ"),
+    # --- fun & travel ---------------------------------------------------------
+    ("fun_travel", r"PEGASUS|THY|EASYJET|OTEL|HOTEL|GENERATOR|NEXT HOUSE|YELLOW SQUARE|PIAULES|BILET|BILETIX|PASSO|TICKETMASTER|MOBILET"
+                   r"|MUSEUM|MUSEO|MÜZE|MUSEET|SARAY|SAHNE|SINEMA|PSM|MUHIT|SALOON|PUB|BAR\b|BAR$|BARUTHANE|ZULA|HOUSE OF B|MOLECULE"
+                   r"|BOOP|SUFLÖR|KASET|ORGANIZASYON|FONDATION|LIPPUKAUPPA|MUSIC|DRINKEY|JOKER|OBLOMOV|NUIT TERRASSE|ALEE"),
+    # --- shopping (clothes, cosmetics, online shopping, books, electronics) ---
+    ("shopping", r"ZARA|BERSHKA|PULL ?AND ?BEAR|PULL BEAR|STRADIVAR|LEFTIES|ITX|MAVI|LCW|KOTON|PENTI|PENTİ|LOFT|CONVERSE|NIKE|SUPERSTEP|SÜPERSTEP"
+                 r"|BIRKENSTOCK|BİRKENSTOCK|DECATHLON|PRIMARK|WEEKDAY|TRENDYOL|AMAZON|DOLAP|WATSONS|GRATIS|GRATİS|GRATS|ROSSMANN|SEPHORA|FLORMAR"
+                 r"|KOZM|KOZMETIK|PARFÜM|GÜZELL|KRUIDVAT|BOOTS|ECZANE|ECZ|OPTK|OPTIK|LENS OPT|KITABEV|KTABEV|KITAPEVI|KITAP|KRTASIYE"
+                 r"|TEKNOSA|MEDA MARKT|BILGISAYAR|BLGSAYAR|BİLGİSAYAR|ÇANTA|AKSESUAR|AVM|PIAZZA|CEVAHIR|AKASYA|VIAPORT|ACTION|TIGER STORES"
+                 r"|POCO|THE NORTH|EVE |EVE$|MAKERY|TEKIRA"),
+]
+
+_COMPILED = [(name, re.compile(rx, re.I)) for name, rx in RULES]
+_NOT_SPENDING = re.compile(NOT_SPENDING, re.I)
+
+
+def categorise(description, row_type=None):
+    d = str(description)
+    if _NOT_SPENDING.search(d):
+        return "not_spending"
+    if row_type == "school_card":
+        return "food"                      # school card top-ups are spent on campus food
+    for name, rx in _COMPILED:
+        if rx.search(d):
+            return name
+    return "other"
