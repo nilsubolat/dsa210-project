@@ -1,7 +1,9 @@
-# Exam Season on My Bank Statement
+# Receipts and Read Receipts: My Exam Seasons
 
 **How do exams change my spending and my messaging?**
 DSA210 Introduction to Data Science · Sabancı University · Fall 2026
+
+**Slides:** [presentation.pdf](presentation.pdf)
 
 ---
 
@@ -197,6 +199,7 @@ data/
     daily_messages.csv         daily message counts (shared)
   raw/, interim/               personal data (not in the repository)
 figures/                       charts produced by the notebooks
+presentation.pdf               project slides (11 pages)
 notebooks/
   01_pdf_to_csv.ipynb          PDF statements -> transaction tables
   statement_parser.py          PDF reading helpers
